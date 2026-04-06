@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Honeypot Visualiser</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { background-color: #0d1117; color: #c9d1d9; font-family: 'Segoe UI', sans-serif; }
+        .navbar { background-color: #161b22; border-bottom: 1px solid #30363d; }
+        .navbar-brand { color: #58a6ff !important; font-weight: bold; font-size: 1.3rem; }
+        .card { background-color: #161b22; border: 1px solid #30363d; margin-bottom: 20px; }
+        .card-header { background-color: #1f2937; border-bottom: 1px solid #30363d; }
+        h5 { color: #58a6ff; }
+        .stat-card { background-color: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px; text-align: center; margin-bottom: 16px; }
+        .stat-number { font-size: 2.5rem; font-weight: bold; color: #58a6ff; }
+        .stat-number.danger { color: #da3633; }
+        .stat-number.success { color: #3fb950; }
+        .stat-number.warning { color: #e3b341; }
+        .stat-label { color: #8b949e; font-size: 0.85rem; margin-top: 4px; }
+        .table { color: #c9d1d9; }
+        .table thead { background-color: #1f2937; color: #58a6ff; }
+        .table tbody tr:hover { background-color: #1f2937; }
+        .badge-success { background-color: #238636; color: white; padding: 3px 8px; border-radius: 12px; font-size: 0.75rem; }
+        .badge-danger { background-color: #da3633; color: white; padding: 3px 8px; border-radius: 12px; font-size: 0.75rem; }
+        .footer { background-color: #161b22; border-top: 1px solid #30363d; padding: 15px; text-align: center; color: #8b949e; font-size: 0.85rem; margin-top: 40px; }
+        .refresh-btn { background-color: #238636; color: white; border: none; padding: 8px 20px; border-radius: 6px; cursor: pointer; font-size: 0.9rem; }
+        .refresh-btn:hover { background-color: #2ea043; }
+        .ip-badge { background-color: #1f2937; border: 1px solid #30363d; padding: 4px 10px; border-radius: 6px; font-family: monospace; font-size: 0.85rem; color: #58a6ff; }
+        .cmd-box { background-color: #0d1117; border-left: 3px solid #58a6ff; padding: 6px 10px; font-family: monospace; font-size: 0.82rem; color: #3fb950; margin-bottom: 4px; border-radius: 0 4px 4px 0; }
+        .attack-live { background-color: #da363315; border: 1px solid #da3633; border-radius: 6px; padding: 8px 12px; font-size: 0.85rem; margin-bottom: 6px; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg mb-4">
+    <div class="container">
+        <span class="navbar-brand">🍯 Honeypot Visualiser</span>
+        <span class="text-secondary" style="font-size:0.85rem;">Built by Amarjeet Kaur Dhillon | MSc Cyber Security, University of Southampton</span>
+        <button class="refresh-btn" onclick="refreshLogs()">🔄 Refresh Live Data</button>
+    </div>
+</nav>
+
+<div class="container">
+
+{% if error %}
+<div style="background-color:#da363320; border:1px solid #da3633; border-radius:6px; padding:16px; color:#ff7b72; margin-bottom:20px;">
+    {{ error }}
+</div>
+{% endif %}
+
+{% if summary %}
+
+<div class="row mb-4">
+    <div class="col-md-2 col-6">
+        <div class="stat-card">
+            <div class="stat-number danger">{{ summary.total_connections }}</div>
+            <div class="stat-label">Total Attacks</div>
+        </div>
+    </div>
+    <div class="col-md-2 col-6">
+        <div class="stat-card">
+            <div class="stat-number warning">{{ summary.unique_ips|length }}</div>
+            <div class="stat-label">Unique IPs</div>
+        </div>
+    </div>
+    <div class="col-md-2 col-6">
+        <div class="stat-card">
+            <div class="stat-number danger">{{ summary.successful_logins }}</div>
+            <div class="stat-label">Successful Logins</div>
+        </div>
+    </div>
+    <div class="col-md-2 col-6">
+        <div class="stat-card">
+            <div class="stat-number">{{ summary.failed_logins }}</div>
+            <div class="stat-label">Failed Logins</div>
+        </div>
+    </div>
+    <div class="col-md-2 col-6">
+        <div class="stat-card">
+            <div class="stat-number success">{{ summary.commands_run }}</div>
+            <div class="stat-label">Commands Run</div>
+        </div>
+    </div>
+    <div class="col-md-2 col-6">
+        <div class="stat-card">
+            <div class="stat-number">{{ summary.login_attempts|length }}</div>
+            <div class="stat-label">Login Attempts</div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header"><h5 class="mb-0">Attack Timeline</h5></div>
+            <div class="card-body">
+                <canvas id="timelineChart" height="200"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header"><h5 class="mb-0">SSH Client Fingerprints</h5></div>
+            <div class="card-body">
+                <canvas id="clientChart" height="200"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header"><h5 class="mb-0">Top Attacking IPs</h5></div>
+            <div class="card-body p-0">
+                <table class="table table-hover mb-0">
+                    <thead><tr><th>IP Address</th><th>Connections</th><th>Location</th></tr></thead>
+                    <tbody>
+                        {% for ip, count in summary.top_ips.items() %}
+                        <tr>
+                            <td><span class="ip-badge">{{ ip }}</span></td>
+                            <td>{{ count }}</td>
+                            <td style="font-size:0.85rem; color:#8b949e;">
+                                {% if enriched and ip in enriched %}
+                                    {{ enriched[ip].city }}, {{ enriched[ip].country }}
+                                {% else %}
+                                    Unknown
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header"><h5 class="mb-0">Top Credentials Attempted</h5></div>
+            <div class="card-body p-0">
+                <table class="table table-hover mb-0">
+                    <thead><tr><th>Username</th><th>Count</th></tr></thead>
+                    <tbody>
+                        {% for username, count in summary.top_usernames.items() %}
+                        <tr>
+                            <td style="font-family:monospace;">{{ username }}</td>
+                            <td>{{ count }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if summary.login_attempts %}
+<div class="card">
+    <div class="card-header"><h5 class="mb-0">Login Attempts — Live Feed</h5></div>
+    <div class="card-body p-0">
+        <table class="table table-hover mb-0">
+            <thead><tr><th>Time</th><th>IP</th><th>Username</th><th>Password</th><th>Result</th></tr></thead>
+            <tbody>
+                {% for attempt in summary.login_attempts[-20:]|reverse %}
+                <tr>
+                    <td style="font-size:0.8rem; color:#8b949e;">{{ attempt.timestamp[:19].replace('T', ' ') }}</td>
+                    <td><span class="ip-badge">{{ attempt.ip }}</span></td>
+                    <td style="font-family:monospace;">{{ attempt.username }}</td>
+                    <td style="font-family:monospace; color:#e3b341;">{{ attempt.password }}</td>
+                    <td>
+                        {% if attempt.success %}
+                        <span class="badge-success">SUCCESS</span>
+                        {% else %}
+                        <span class="badge-danger">FAILED</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+{% if summary.commands %}
+<div class="card">
+    <div class="card-header"><h5 class="mb-0">Commands Executed by Attackers</h5></div>
+    <div class="card-body">
+        {% for cmd in summary.commands %}
+        <div class="cmd-box">$ {{ cmd.command }} <span style="color:#8b949e; font-size:0.75rem; float:right;">{{ cmd.ip }}</span></div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+{% endif %}
+
+</div>
+
+<div class="footer">
+    Honeypot Visualiser — MSc Cyber Security Project — University of Southampton
+</div>
+
+<script>
+{% if summary %}
+const timelineLabels = {{ summary.timeline.keys()|list|tojson }};
+const timelineData = {{ summary.timeline.values()|list|tojson }};
+
+new Chart(document.getElementById('timelineChart'), {
+    type: 'line',
+    data: {
+        labels: timelineLabels,
+        datasets: [{
+            label: 'Connections',
+            data: timelineData,
+            borderColor: '#da3633',
+            backgroundColor: '#da363330',
+            fill: true,
+            tension: 0.4
+        }]
+    },
+    options: {
+        responsive: true,
+        plugins: { legend: { labels: { color: '#c9d1d9' } } },
+        scales: {
+            x: { ticks: { color: '#8b949e' }, grid: { color: '#30363d' } },
+            y: { ticks: { color: '#8b949e' }, grid: { color: '#30363d' } }
+        }
+    }
+});
+
+const clientLabels = {{ summary.ssh_clients.keys()|list|tojson }};
+const clientData = {{ summary.ssh_clients.values()|list|tojson }};
+
+new Chart(document.getElementById('clientChart'), {
+    type: 'doughnut',
+    data: {
+        labels: clientLabels,
+        datasets: [{
+            data: clientData,
+            backgroundColor: ['#58a6ff', '#da3633', '#3fb950', '#e3b341', '#a371f7']
+        }]
+    },
+    options: {
+        responsive: true,
+        plugins: { legend: { labels: { color: '#c9d1d9' } } }
+    }
+});
+{% endif %}
+
+function refreshLogs() {
+    fetch('/api/refresh')
+        .then(r => r.json())
+        .then(data => {
+            alert(data.message);
+            if (data.status === 'success') location.reload();
+        });
+}
+</script>
+
+</body>
+</html>
