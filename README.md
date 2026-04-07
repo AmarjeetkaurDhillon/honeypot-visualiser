@@ -3,6 +3,7 @@ Honeypot Visualiser
 A real-time attack visualisation dashboard powered by a live Cowrie SSH honeypot deployed on Oracle Cloud. Captures and visualises real attack data from hackers attempting to compromise an internet-facing server.
 
 Built as part of MSc Cyber Security — University of Southampton.
+🌐 Live Demo: https://honeypot-visualiser.onrender.com
 
 <img src="dashboard-top.png" width="100%" alt="Honeypot Dashboard Top"/>
 <img src="dashboard-bottom.png" width="100%" alt="Honeypot Dashboard Bottom"/>
